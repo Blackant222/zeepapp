@@ -12,7 +12,11 @@ import SwiftData
 struct zeepApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            HealthSample.self,
+            UserProfile.self,
+            Insight.self,
+            ActionPlan.self,
+            DerivedFeature.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -22,11 +26,23 @@ struct zeepApp: App {
             fatalError("Could not create ModelContainer: \(error)")
         }
     }()
-
+    
+    // Initialize authentication service
+    @StateObject private var authService = AuthService()
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            Group {
+                if authService.isAuthenticated {
+                    TabBarView()
+                        .preferredColorScheme(.dark)
+                } else {
+                    OnboardingView()
+                        .preferredColorScheme(.dark)
+                }
+            }
+            .environmentObject(authService)
+            .modelContainer(sharedModelContainer)
         }
-        .modelContainer(sharedModelContainer)
     }
 }
