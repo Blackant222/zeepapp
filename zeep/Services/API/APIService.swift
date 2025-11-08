@@ -32,188 +32,92 @@ class APIService: ObservableObject {
     
     // MARK: - Authentication Methods
     
-    /// Send OTP to phone number
-    func sendOTP(phone: String) async throws -> OTPResponse {
+    func sendOTP(phone: String) async throws -> AuthResponse {
         let endpoint = "\(baseURL)/auth/send-otp"
         let body = ["phone": phone]
-        
-        let response: OTPResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response
+        return try await performRequest(endpoint: endpoint, method: "POST", body: body)
     }
     
-    /// Verify OTP code
-    func verifyOTP(phone: String, code: String) async throws -> OTPResponse {
+    func verifyOTP(phone: String, code: String) async throws -> AuthResponse {
         let endpoint = "\(baseURL)/auth/verify-otp"
         let body = ["phone": phone, "code": code]
-        
-        let response: OTPResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response
+        return try await performRequest(endpoint: endpoint, method: "POST", body: body)
     }
     
-    /// Validate authentication token
-    func validateToken(token: String, userId: String) async throws -> UserProfile {
-        let endpoint = "\(baseURL)/auth/validate"
-        
-        let response: UserProfileResponse = try await performAuthenticatedRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: ["token": token, "userId": userId]
-        )
-        
-        return response.user
+    func getUserProfile() async throws -> UserResponse {
+        let endpoint = "\(baseURL)/users/profile"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "GET")
     }
     
-    // MARK: - User Profile Methods
-    
-    /// Get user profile
-    func getUserProfile(userId: String) async throws -> UserProfile {
-        let endpoint = "\(baseURL)/users/\(userId)"
-        
-        let response: UserProfileResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "GET"
-        )
-        
-        return response.user
-    }
-    
-    /// Create or update user profile
-    func createUserProfile(profile: UserProfile) async throws -> UserProfile {
-        let endpoint = "\(baseURL)/users"
-        let body = profile.toDictionary()
-        
-        let response: UserProfileResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response.user
-    }
-    
-    /// Update user profile
-    func updateUserProfile(profile: UserProfile) async throws -> UserProfile {
-        let endpoint = "\(baseURL)/users/\(profile.id)"
-        let body = profile.toDictionary()
-        
-        let response: UserProfileResponse = try await performAuthenticatedRequest(
-            endpoint: endpoint,
-            method: "PUT",
-            body: body
-        )
-        
-        return response.user
+    func updateUserProfile(name: String?, email: String?, dateOfBirth: Date?, gender: String?, height: Double?, weight: Double?) async throws -> UserResponse {
+        let endpoint = "\(baseURL)/users/profile"
+        var body: [String: Any] = [:]
+        if let name = name { body["name"] = name }
+        if let email = email { body["email"] = email }
+        if let dateOfBirth = dateOfBirth { body["date_of_birth"] = ISO8601DateFormatter().string(from: dateOfBirth) }
+        if let gender = gender { body["gender"] = gender }
+        if let height = height { body["height"] = height }
+        if let weight = weight { body["weight"] = weight }
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "PUT", body: body)
     }
     
     // MARK: - Health Data Methods
     
-    /// Submit health samples
-    func submitHealthSamples(samples: [HealthSample]) async throws -> Bool {
-        let endpoint = "\(baseURL)/health/samples"
-        let body = samples.map { $0.toDictionary() }
-        
-        let response: GenericAPIResponse = try await performAuthenticatedRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response.success
+    func syncHealthData(samples: [[String: Any]]) async throws -> SyncResponse {
+        let endpoint = "\(baseURL)/health/sync"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "POST", body: ["samples": samples])
     }
     
-    /// Get health samples for date range
-    func getHealthSamples(
-        userId: String,
-        startDate: Date,
-        endDate: Date,
-        metricType: HealthMetricType? = nil
-    ) async throws -> [HealthSample] {
-        let endpoint = "\(baseURL)/health/samples"
-        let params = [
-            "userId": userId,
-            "startDate": ISO8601DateFormatter().string(from: startDate),
-            "endDate": ISO8601DateFormatter().string(from: endDate)
-        ]
-        
-        if let metricType = metricType {
-            params["metricType"] = metricType.rawValue
-        }
-        
-        let response: HealthSamplesResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "GET",
-            params: params
-        )
-        
-        return response.samples
+    func getHealthData(metricType: String?, startDate: Date?, endDate: Date?, limit: Int = 100) async throws -> HealthDataResponse {
+        let endpoint = "\(baseURL)/health/data"
+        var params: [String: String] = ["limit": "\(limit)"]
+        if let metricType = metricType { params["metric_type"] = metricType }
+        if let startDate = startDate { params["start_date"] = ISO8601DateFormatter().string(from: startDate) }
+        if let endDate = endDate { params["end_date"] = ISO8601DateFormatter().string(from: endDate) }
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "GET", params: params)
     }
     
-    /// Get health summary for date range
-    func getHealthSummary(
-        userId: String,
-        startDate: Date,
-        endDate: Date
-    ) async throws -> HealthSummary {
-        let endpoint = "\(baseURL)/health/summary"
-        let params = [
-            "userId": userId,
-            "startDate": ISO8601DateFormatter().string(from: startDate),
-            "endDate": ISO8601DateFormatter().string(from: endDate)
-        ]
-        
-        let response: HealthSummaryResponse = try await performRequest(
-            endpoint: endpoint,
-            method: "GET",
-            params: params
-        )
-        
-        return response.summary
+    func getLatestMetrics() async throws -> LatestMetricsResponse {
+        let endpoint = "\(baseURL)/health/latest"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "GET")
     }
     
     // MARK: - AI Methods
     
-    /// Generate insights from health data
-    func generateInsights(userId: String, healthData: [HealthSample]) async throws -> [Insight] {
+    func getInsights(category: String? = nil, severity: String? = nil, acknowledged: Bool? = nil) async throws -> InsightsResponse {
         let endpoint = "\(baseURL)/ai/insights"
-        let body = [
-            "userId": userId,
-            "healthData": healthData.map { $0.toDictionary() }
-        ]
-        
-        let response: InsightsResponse = try await performAuthenticatedRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response.insights
+        var params: [String: String] = [:]
+        if let category = category { params["category"] = category }
+        if let severity = severity { params["severity"] = severity }
+        if let acknowledged = acknowledged { params["acknowledged"] = acknowledged ? "true" : "false" }
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "GET", params: params)
     }
     
-    /// Generate action plan
-    func generateActionPlan(userId: String, insights: [Insight]) async throws -> ActionPlan {
-        let endpoint = "\(baseURL)/ai/action-plan"
-        let body = [
-            "userId": userId,
-            "insights": insights.map { $0.toDictionary() }
-        ]
-        
-        let response: ActionPlanResponse = try await performAuthenticatedRequest(
-            endpoint: endpoint,
-            method: "POST",
-            body: body
-        )
-        
-        return response.actionPlan
+    func generateInsights() async throws -> InsightsResponse {
+        let endpoint = "\(baseURL)/ai/insights/generate"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "POST")
+    }
+    
+    func acknowledgeInsight(id: String) async throws -> GenericAPIResponse {
+        let endpoint = "\(baseURL)/ai/insights/\(id)/acknowledge"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "PUT")
+    }
+    
+    func getActionPlans(date: String? = nil) async throws -> ActionPlansResponse {
+        let endpoint = "\(baseURL)/ai/action-plans"
+        var params: [String: String] = [:]
+        if let date = date { params["date"] = date }
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "GET", params: params)
+    }
+    
+    func generateDailyPlan() async throws -> ActionPlansResponse {
+        let endpoint = "\(baseURL)/ai/action-plans/generate"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "POST")
+    }
+    
+    func completeActionPlan(id: String) async throws -> GenericAPIResponse {
+        let endpoint = "\(baseURL)/ai/action-plans/\(id)/complete"
+        return try await performAuthenticatedRequest(endpoint: endpoint, method: "PUT")
     }
     
     // MARK: - Private Methods
@@ -370,47 +274,87 @@ struct GenericAPIResponse: Codable {
     let message: String?
 }
 
-struct HealthSamplesResponse: Codable {
+struct AuthResponse: Codable {
     let success: Bool
-    let samples: [HealthSample]
+    let token: String?
+    let user: APIUser?
+    let isNewUser: Bool?
     let message: String?
 }
 
-struct HealthSummaryResponse: Codable {
+struct UserResponse: Codable {
     let success: Bool
-    let summary: HealthSummary
-    let message: String?
+    let user: APIUser
+}
+
+struct APIUser: Codable {
+    let id: String
+    let phone: String
+    let name: String?
+    let email: String?
+    let date_of_birth: String?
+    let gender: String?
+    let height: Double?
+    let weight: Double?
+    let is_verified: Bool
+}
+
+struct SyncResponse: Codable {
+    let success: Bool
+    let count: Int
+}
+
+struct HealthDataResponse: Codable {
+    let success: Bool
+    let samples: [APISample]
+}
+
+struct APISample: Codable {
+    let id: String
+    let metric_type: String
+    let value: Double
+    let unit: String
+    let timestamp: String
+    let source: String
+}
+
+struct LatestMetricsResponse: Codable {
+    let success: Bool
+    let metrics: [APISample]
 }
 
 struct InsightsResponse: Codable {
     let success: Bool
-    let insights: [Insight]
-    let message: String?
+    let insights: [APIInsight]
 }
 
-struct ActionPlanResponse: Codable {
+struct APIInsight: Codable {
+    let id: String
+    let category: String
+    let severity: String
+    let title: String
+    let description: String
+    let confidence: Double
+    let is_acknowledged: Bool
+    let created_at: String
+}
+
+struct ActionPlansResponse: Codable {
     let success: Bool
-    let actionPlan: ActionPlan
-    let message: String?
+    let action_plans: [APIActionPlan]
 }
 
-// MARK: - Health Summary Model
-
-struct HealthSummary: Codable {
-    let userId: String
-    let period: DateRange
-    let totalSteps: Int
-    let avgHeartRate: Double
-    let avgHRV: Double
-    let totalSleepHours: Double
-    let stressLevel: StressLevel
-    let activityScore: Double
-    let caloriesBurned: Double
-}
-
-struct DateRange: Codable {
-    let start: Date
-    let end: Date
+struct APIActionPlan: Codable {
+    let id: String
+    let title: String
+    let description: String?
+    let action_type: String
+    let scheduled_time: String?
+    let duration_minutes: Int?
+    let difficulty: String?
+    let priority: Int
+    let is_completed: Bool
+    let date: String
 }
 
 // MARK: - Mock Service (for testing)
